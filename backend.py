@@ -309,9 +309,17 @@ Important:
 - Keep the response useful for real travel planning.
 """
 
+    final_data = {
+    "destination": state.get("destination"),
+    "flights": state.get("flights"),
+    "hotels": state.get("hotels"),
+    "activities": state.get("activities"),
+    "weather": state.get("weather"),
+}
+
     response = llm.invoke([
-        SystemMessage(content="You are a professional AI travel booking assistant."),
-        HumanMessage(content=final_prompt)
+        SystemMessage(content=final_prompt),
+        HumanMessage(content=str(final_data))
     ])
 
     return {

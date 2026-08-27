@@ -55,7 +55,7 @@ if not GROQ_API_KEY:
 llm = ChatGroq(
     model="openai/gpt-oss-120b",
     api_key=GROQ_API_KEY,
-    max_tokens=4096
+    max_tokens=3000
 )
 
 
@@ -147,8 +147,8 @@ def flight_agent(state: TravelState):
 
         prompt = FLIGHT_AGENT_PROMPT.format(
             query=query,
-            airport_data=str(airports)[:3000],
-            airline_data=str(airlines)[:3000]
+            airport_data=str(airports)[:1500],
+            airline_data=str(airlines)[:1500]
         )
 
         response = llm.invoke([
@@ -187,12 +187,17 @@ def hotel_agent(state: TravelState):
     # hotel_results = tavily_search(query)
     hotel_results = asyncio.run(tavily_mcp_search(query))
 
+    if isinstance(hotel_results, str):
+        hotel_results = hotel_results[:5000]
+    else:
+        hotel_results = str(hotel_results)[:5000]
+
     return {
-        "hotel_results": hotel_results,
-        "messages": [
-            AIMessage(content="Hotel information fetched.")
-        ],
-        "llm_calls": state.get("llm_calls", 0) + 1
+    "hotel_results": hotel_results,
+    "messages": [
+        AIMessage(content="Hotel information fetched.")
+    ],
+    "llm_calls": state.get("llm_calls", 0) + 1
     }
 
 
@@ -214,21 +219,21 @@ def weather_agent(state: TravelState):
         forecast_mcp_search(city)
     )
 
+    weather_results = f"""
+    Current Weather:
+    {str(weather_data)[:2500]}
+
+    Forecast:
+    {str(forecast_data)[:2500]}
+    
+    """
+
     return {
-        "weather_results": f"""
-        Current Weather:
-        {weather_data}
-
-        Forecast:
-        {forecast_data}
-        """,
-        "messages": [
-            AIMessage(
-                content="Weather information fetched"
-            )
-        ]
-    }
-
+    "weather_results": weather_results,
+    "messages": [
+        AIMessage(content="Weather information fetched")
+    ]
+}
 
 
 
@@ -274,24 +279,18 @@ Make the itinerary practical, budget-aware, and easy to follow.
 
 def final_agent(state: TravelState):
     final_prompt = f"""
-Generate the final travel response for the user.
+You are the final travel assistant.
 
 User Request:
 {state['user_query']}
 
-Flights:
-{state['flight_results']}
+The following is the already-generated travel plan:
 
-Hotels:
-{state['hotel_results']}
-
-Weather:
-{state['weather_results']}
-
-Itinerary:
 {state['itinerary']}
 
-Format the final answer beautifully using these sections:
+Create a polished final answer.
+
+Use these sections:
 
 1. Trip Summary
 2. Flight Information
@@ -301,25 +300,19 @@ Format the final answer beautifully using these sections:
 6. Estimated Budget
 7. Final Recommendations
 
-
-Important:
-- Be clear and practical.
-- Mention that live flight API may not provide ticket prices if pricing is unavailable.
-- Include weather-based travel advice.
-- Keep the response useful for real travel planning.
+Rules:
+- Use only information available in the travel plan.
+- Do not invent flight prices or hotel prices.
+- If live flight pricing is unavailable, clearly say so.
+- Keep the answer concise and practical.
+- Do not repeat unnecessary information.
 """
 
-    final_data = {
-    "destination": state.get("destination"),
-    "flights": state.get("flights"),
-    "hotels": state.get("hotels"),
-    "activities": state.get("activities"),
-    "weather": state.get("weather"),
-}
-
     response = llm.invoke([
-        SystemMessage(content=final_prompt),
-        HumanMessage(content=str(final_data))
+        SystemMessage(
+            content="You are a concise professional travel assistant."
+        ),
+        HumanMessage(content=final_prompt)
     ])
 
     return {
